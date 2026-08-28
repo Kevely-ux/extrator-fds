@@ -2,3 +2,5 @@ streamlit>=1.57
 pdfplumber
 pandas
 openpyxl
+google-genai
+python-dotenv

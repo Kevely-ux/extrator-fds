@@ -4,7 +4,8 @@ import pandas as pd
 import streamlit as st
 
 import storage
-from extractor import COLUMNS, PICTOGRAM_COLUMNS, parse_fds
+from ai_extractor import _tem_api_key, parse_fds_com_fallback
+from extractor import COLUMNS, PICTOGRAM_COLUMNS
 
 st.set_page_config(page_title="Extrator de FDS", page_icon=":material/experiment:", layout="wide")
 
@@ -16,6 +17,13 @@ st.caption(
 st.caption(
     "💾 A tabela é salva automaticamente em `dados_salvos.csv` — fechar o navegador ou dar F5 não perde nada."
 )
+if _tem_api_key():
+    st.caption("✨ Extração via IA (Gemini) ativada — mais confiável com PDFs de formatos variados.")
+else:
+    st.caption(
+        "⚠ Nenhuma GEMINI_API_KEY configurada — usando extração por regras (menos robusta a "
+        "formatos variados de PDF)."
+    )
 
 if "linhas" not in st.session_state:
     st.session_state.linhas = storage.carregar()
@@ -35,11 +43,13 @@ with st.container(border=True):
 
 if extrair and arquivos:
     novas_linhas = []
+    metodos_usados = []
     progresso = st.progress(0.0, text="Processando arquivos...")
     for i, arquivo in enumerate(arquivos):
         progresso.progress((i + 1) / len(arquivos), text=f"Lendo {arquivo.name}...")
         try:
-            registro = parse_fds(arquivo, arquivo.name)
+            registro, metodo = parse_fds_com_fallback(arquivo, arquivo.name)
+            metodos_usados.append(metodo)
         except Exception as e:
             registro = {col: (False if col in PICTOGRAM_COLUMNS else "") for col in COLUMNS}
             registro["Arquivo"] = arquivo.name
@@ -50,7 +60,9 @@ if extrair and arquivos:
     novo_df = pd.DataFrame(novas_linhas, columns=COLUMNS)
     st.session_state.linhas = pd.concat([st.session_state.linhas, novo_df], ignore_index=True)
     storage.salvar(st.session_state.linhas)
-    st.toast(f"{len(arquivos)} arquivo(s) processado(s)", icon=":material/check_circle:")
+    n_regras = metodos_usados.count("regex")
+    aviso = f" ({n_regras} por regras, sem IA)" if n_regras else ""
+    st.toast(f"{len(arquivos)} arquivo(s) processado(s){aviso}", icon=":material/check_circle:")
     # troca a key do uploader pra ele "esquecer" os arquivos já processados
     st.session_state.uploader_key += 1
     st.rerun()
